@@ -7031,6 +7031,12 @@ function setSpeed(v) {
     } else {
         audio.playbackRate = rate;
     }
+    // Hand the highway the EXACT rate so its render clock interpolates at that
+    // rate instead of estimating from noisy audio.currentTime samples — the
+    // render-clock stutter fix (ported from slopsmith 8b458af).
+    if (typeof highway !== 'undefined' && highway && typeof highway.setPlaybackRate === 'function') {
+        highway.setPlaybackRate(rate);
+    }
     const speedLabel = document.getElementById('speed-label');
     if (speedLabel) speedLabel.textContent = rate.toFixed(2) + 'x';
     handleSliderInput(speedSlider);
@@ -7047,6 +7053,9 @@ function _resetPlaybackSpeedForNewSong() {
     const speedSlider = document.getElementById('speed-slider');
     if (speedSlider) speedSlider.value = 100;
     audio.playbackRate = 1;
+    if (typeof highway !== 'undefined' && highway && typeof highway.setPlaybackRate === 'function') {
+        highway.setPlaybackRate(1);
+    }
     window.jucePlayer?.setRate?.(1);
     const juceAudio = window.feedBackDesktop?.audio;
     Promise.resolve()

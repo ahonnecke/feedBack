@@ -62,3 +62,6 @@ Thumbs.db
 *.swp
 .idea/
 plugins/support_creators
+
+# diagnostically-parked plugins (see PERF-NOTES.md)
+_disabled_plugins/

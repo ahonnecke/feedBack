@@ -116,6 +116,8 @@
     let activeGraph = null;
     let activeGraphs = new Map();
     let renderScheduled = false;
+    let lastRenderAt = 0;
+    const RENDER_MIN_INTERVAL_MS = 250;   // cap inspector re-render to ~4Hz (33ebe2a)
 
     function text(value) {
         return String(value == null ? '' : value).replace(/[<>&]/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]));
@@ -1610,6 +1612,14 @@
         const empty = document.getElementById('capability-inspector-empty');
         const summary = document.getElementById('capability-inspector-summary');
         if (!content || !empty) return;
+        // Don't rebuild the (heavy) capability graph when the inspector panel
+        // isn't on screen. `feedBack:capabilities:changed` fires every frame
+        // during playback, and rebuilding the full innerHTML (+ calling the
+        // expensive snapshot()) each time stalled the main thread — the
+        // dominant cause of in-game highway stutter. offsetParent is null when
+        // the element (or an ancestor screen) is display:none.
+        // (ported from slopsmith 33ebe2a)
+        if (content.offsetParent === null) return;
         const data = snapshot();
         if (!data || data.error) {
             content.innerHTML = '';
@@ -1657,11 +1667,16 @@
     function scheduleRender() {
         if (renderScheduled) return;
         renderScheduled = true;
-        const schedule = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : callback => setTimeout(callback, 0);
-        schedule(() => {
+        // Coalesce + rate-cap: capabilities:changed can fire every frame, but the
+        // inspector never needs to re-render at 60Hz. Cap to ~4Hz so a chatty
+        // event stream can't pin the main thread rebuilding innerHTML. (33ebe2a)
+        const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        const wait = Math.max(0, RENDER_MIN_INTERVAL_MS - (now - lastRenderAt));
+        setTimeout(() => {
             renderScheduled = false;
+            lastRenderAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
             render();
-        });
+        }, wait);
     }
 
     function install() {

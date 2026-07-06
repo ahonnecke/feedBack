@@ -108,11 +108,35 @@ function createHighway() {
     // re-anchor refines the estimate from the latest segment. Default
     // to 1 until we have two anchors to compare.
     let _chartObservedRate = 1;
+    // Whether _chartObservedRate has been seeded since the last (re)anchor.
+    let _chartRateInited = false;
+    // The TRUE playback rate, set by the host (speed slider / drill) via
+    // setPlaybackRate(). setTime() interpolates at this EXACT rate instead of
+    // estimating it from noisy audio.currentTime samples (ported from slopsmith
+    // 8b458af — the render-clock-from-known-rate fix). 1.0 = normal.
+    let _knownRate = 1;
+    // Render clock: a smoothed clock driven by draw() that free-runs at the
+    // known rate and slews toward the audio-accurate interpolation, filtering
+    // audio.currentTime's report jitter so the highway doesn't lurch on each
+    // coarse audio sample. getTime() (scoring) is NOT slewed — stays exact.
+    let _renderClock = NaN;
+    let _renderClockPerf = NaN;
+    const _RENDER_SLEW = 0.15;       // fraction of the error corrected per frame
+    const _RENDER_SNAP_SEC = 0.15;   // error beyond this = a real seek/loop → lock, don't slew
     // Cap the interpolation so a stalled main thread (long task, GC,
     // dropped tick) can't make getTime drift far past reality. Also the
     // threshold for "audio looks paused" — if setTime hasn't advanced t
     // in this long, treat as paused.
     const _CHART_MAX_INTERP_MS = 100;
+    // When the host reports ACTIVE playback (window.feedBack.isPlaying === true)
+    // the render clock may free-run through a much longer audio-report gap:
+    // audio.currentTime is delivered in irregular bursts that exceed
+    // _CHART_MAX_INTERP_MS even at a steady 1.0x, and treating those as "paused"
+    // froze the clock + skipped draws for ~100ms at a time — the beat-synced
+    // stutter. The host hands us the EXACT rate (setPlaybackRate), so
+    // extrapolating across a long gap stays accurate; a real seek/loop still
+    // trips the _RENDER_SNAP_SEC lock. (ported from slopsmith d9fea9c)
+    const _CHART_PLAYING_INTERP_MS = 1000;
     // Visibility-aware rAF (feedBack#246): when the canvas is hidden
     // (display:none on itself or any ancestor — e.g. splitscreen's
     // workaround), pause renderer.draw and emit highway:visibility on
@@ -1469,14 +1493,56 @@ function createHighway() {
         // _PAUSED_FRAME_INTERVAL_MS so a heavy WebGL renderer stops
         // pinning the GPU re-rendering a static frame. Active playback
         // (clock advancing) is never throttled.
+        // Authoritative play-state from the host (window.feedBack.isPlaying, set
+        // on the <audio> play/pause/ended events; window.slopsmith is an alias).
+        // Overrides the audio-clock-staleness heuristic: audio.currentTime is
+        // reported in irregular bursts (>100ms apart even at 1.0x), so inferring
+        // "paused" from staleness alone froze the highway ~100ms at a time.
+        const _hostPlaying = (typeof window !== 'undefined' && window.feedBack
+            && typeof window.feedBack.isPlaying === 'boolean')
+            ? window.feedBack.isPlaying : null;
         let _paused = false;
         if (!Number.isNaN(_chartAnchorPerfNow)) {
             const _nowP = performance.now();
-            if (_nowP - _chartLastAdvanceAt > _CHART_MAX_INTERP_MS) {
+            const _clockStale = _nowP - _chartLastAdvanceAt > _CHART_MAX_INTERP_MS;
+            const _reallyPaused = _hostPlaying === false
+                || (_hostPlaying === null && _clockStale);
+            if (_reallyPaused) {
                 _paused = true;
                 if (_nowP - _lastPausedDrawAt < _PAUSED_FRAME_INTERVAL_MS) return;
                 _lastPausedDrawAt = _nowP;
             }
+        }
+        // Drive the render clock from the INTERPOLATED chart time every frame.
+        // setTime() only advances `currentTime` when audio.currentTime actually
+        // changes — and browsers report that coarsely/irregularly (~20+ms steps),
+        // so reading it raw made the highway hold-then-jump (the beat-synced
+        // stutter). Free-run at the known rate and slew toward the audio-accurate
+        // interpolation, filtering the jitter. (ported from slopsmith highway)
+        {
+            let interpChart = chartTime;
+            let live = false;
+            if (!Number.isNaN(_chartAnchorPerfNow)) {
+                const _np = performance.now();
+                const _elapsed = _np - _chartAnchorPerfNow;
+                const _horizon = (_hostPlaying === true && Number.isFinite(_knownRate))
+                    ? _CHART_PLAYING_INTERP_MS
+                    : _CHART_MAX_INTERP_MS;
+                if (_np - _chartLastAdvanceAt <= _horizon && _elapsed <= _horizon) {
+                    interpChart = _chartAnchorAudioT + (_chartObservedRate * _elapsed) / 1000 + songOffset;
+                    live = true;
+                }
+            }
+            const _npr = performance.now();
+            if (!live || Number.isNaN(_renderClock) || Math.abs(interpChart - _renderClock) > _RENDER_SNAP_SEC) {
+                _renderClock = interpChart;          // lock: paused/stalled or real seek/loop
+            } else {
+                const dtF = (_npr - _renderClockPerf) / 1000;
+                _renderClock += _chartObservedRate * dtF;          // free-run at the true rate
+                _renderClock += (interpChart - _renderClock) * _RENDER_SLEW;  // filter jitter
+            }
+            _renderClockPerf = _npr;
+            currentTime = _renderClock + avOffsetSec;
         }
         // Skip bundle allocation when the default renderer is active —
         // it reads closure state directly and ignores the bundle.
@@ -3723,6 +3789,14 @@ function createHighway() {
                 // initial anchor (no prior segment) and on near-zero
                 // dt (would divide by ~0). Clamp to a sane window so
                 // a noisy seek doesn't poison the estimate.
+                // Prefer the host-provided EXACT rate (setPlaybackRate) so the
+                // render clock interpolates at the true rate instead of a noisy
+                // per-segment estimate. The measurement below remains only as a
+                // fallback for the (not-expected) case where no rate was set.
+                if (Number.isFinite(_knownRate)) {
+                    _chartObservedRate = _knownRate;
+                    _chartRateInited = true;
+                } else {
                 const hadPriorAnchor = !Number.isNaN(_chartAnchorPerfNow);
                 const dPerf = hadPriorAnchor ? (newPerfNow - _chartAnchorPerfNow) / 1000 : 0;
                 if (hadPriorAnchor && dPerf > 0.001 && dPerf < 0.5) {
@@ -3741,6 +3815,7 @@ function createHighway() {
                     // (paused, tab inactive, seek). Same reset.
                     _chartObservedRate = 1;
                 }
+                }
                 _chartAnchorAudioT = t;
                 _chartAnchorPerfNow = newPerfNow;
                 _chartLastAdvanceAt = newPerfNow;
@@ -3748,6 +3823,14 @@ function createHighway() {
         },
         setAvOffset(ms) { avOffsetSec = (Number(ms) || 0) / 1000; currentTime = chartTime + avOffsetSec; },
         getAvOffset() { return avOffsetSec * 1000; },
+        // Host tells the render clock the EXACT playback rate (speed slider /
+        // drill slowdown) so it interpolates at that rate instead of estimating
+        // from noisy audio samples. 1.0 = normal. (ported from slopsmith 8b458af)
+        setPlaybackRate(rate) {
+            const r = Number(rate);
+            _knownRate = (Number.isFinite(r) && r > 0) ? r : 1;
+        },
+        getPlaybackRate() { return _knownRate; },
 
         getBPM(t) {
             // Calculate BPM from beat intervals near time t
@@ -4098,6 +4181,9 @@ function createHighway() {
             _chartAnchorPerfNow = NaN;
             _chartLastAdvanceAt = 0;
             _chartObservedRate = 1;
+            _chartRateInited = false;
+            _renderClock = NaN;
+            _renderClockPerf = NaN;
             // Release the renderer's GPU / DOM / event-listener resources
             // when leaving the player — anything it allocated in init()
             // should be torn down here so navigating away doesn't leak.
