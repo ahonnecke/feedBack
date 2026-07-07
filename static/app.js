@@ -8621,6 +8621,14 @@ function _sectionPracticeBarInnerHtml() {
         + '</label>'
         + _sectionPracticeWholeCheckboxHtml()
         + _sectionPracticePieceRowHtml()
+        // Adaptive drill of the selected section: hands the section's range to
+        // note_detect's drill conductor (starts slow, ramps up as you clear it,
+        // auto-slows on a fail streak). Distinct from "Practice Section" (a plain
+        // fixed-speed loop) — this is the in-the-moment slow-on-miss entry. The
+        // conductor is a headless engine; this is its native-UI trigger.
+        + '<button type="button" id="section-practice-drill" class="section-practice-chip"'
+        + ' onclick="drillCurrentSection()"'
+        + ' title="Adaptively drill the selected section — starts slow, speeds up as you nail it">&#127919; Drill</button>'
         + '</div>'
         + '<div class="section-practice-row section-practice-chips-row">'
         + '<span class="section-practice-label">Sections:</span>'
@@ -9140,6 +9148,37 @@ function _blurSectionPracticeFocusIfNeeded() {
     const bar = document.getElementById('section-practice-bar');
     if (ae && bar && bar.contains(ae) && typeof ae.blur === 'function') {
         ae.blur();
+    }
+}
+
+// Adaptive-drill the currently-selected section via note_detect's drill
+// conductor. Unlike practiceSection() (a plain fixed-speed A-B loop), the
+// conductor arms the loop at a reduced speed, scores each pass, and ramps the
+// tempo up as the goal is cleared (auto-slowing on a fail streak). The conductor
+// owns its own loop + speed + count-in and self-enables detection, so we just
+// hand it the section range and let it drive. No-op with a hint if the
+// note_detect plugin (or its startDrill API) isn't available.
+async function drillCurrentSection() {
+    const btn = document.getElementById('section-practice-drill');
+    const nd = window.noteDetect;
+    if (!nd || typeof nd.startDrill !== 'function') {
+        if (btn) { const t = btn.innerHTML; btn.innerHTML = '🎯 (detection off)'; setTimeout(() => { btn.innerHTML = t; }, 1500); }
+        return;
+    }
+    const idx = _sectionPracticeCurrentPartIndex();
+    const r = _sectionPracticeResolveLoopTarget(idx);
+    const start = r ? Number(r.start) : NaN;
+    const end = r ? Number(r.end) : NaN;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+        if (btn) { const t = btn.innerHTML; btn.innerHTML = '🎯 (no section)'; setTimeout(() => { btn.innerHTML = t; }, 1500); }
+        return;
+    }
+    if (btn) btn.innerHTML = '🎯 …';
+    try {
+        const ok = await nd.startDrill(start, end, { expandContext: true, label: 'Section' });
+        if (btn) { btn.innerHTML = ok ? '🎯 Drilling' : '🎯 Drill'; if (ok) setTimeout(() => { if (btn) btn.innerHTML = '🎯 Drill'; }, 1500); }
+    } catch (_) {
+        if (btn) btn.innerHTML = '🎯 Drill';
     }
 }
 
