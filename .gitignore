@@ -50,6 +50,18 @@ plugins/drum_highway_3d/__pycache__/
 !plugins/keys_highway_3d/
 !plugins/keys_highway_3d/**
 plugins/keys_highway_3d/__pycache__/
+# Track C — coaching / skill-drill suite (ported from slopsmith)
+!plugins/coaching/
+!plugins/coaching/**
+!plugins/metronome_lock/
+!plugins/metronome_lock/**
+!plugins/mute_master/
+!plugins/mute_master/**
+!plugins/pitch_match/
+!plugins/pitch_match/**
+!plugins/practice_journal/
+!plugins/practice_journal/**
+plugins/practice_journal/__pycache__/
 node_modules/
 test-results/
 playwright-report/

@@ -98,6 +98,42 @@ unzip -j /mnt/nasty/slopsmith/cdlc/sloppak/<pack>.sloppak arrangements/bass.json
 - ✅ Varispeed slow-down + render-clock ports into feedBack core (`integration`).
 - ✅ note_detect **native base** mounted (feedBack 1.28.0); `bass-port` branch created.
 - ✅ Harness confirmed working in feedBack (§4).
+- ✅ **Track C (coaching suite) ported** (branch `track-c-coaching` off `integration`).
+  **Key correction to the plan:** feedBack ALREADY ships the native minigame
+  framework — the `minigames` plugin publishes `window.feedBackMinigames`
+  (== slopsmith's `gamekit`) and is built for slopsmith back-compat (drains
+  `__slopsmithMinigamesPending`, aliases `window.slopsmithMinigames = sdk`,
+  serves a `/api/plugins/minigames/registry` that reads each plugin's `minigame`
+  block). So **gamekit was NOT ported** (redundant) and **mute_trainer was
+  dropped** (superseded by `mute_master`; would drag in gamekit + the
+  `slopsmith.notes` bus). Ported the 5 native ones — near-drop-in, no shims:
+  - `coaching`, `metronome_lock`, `mute_master`, `pitch_match`, `practice_journal`.
+  - All load `status:ready`; 3 games appear in the minigames registry with
+    metadata; coaching 66/66 unit tests pass; practice_journal backend
+    records/reports/skips correctly.
+  - **Two real contract-drift fixes** (both from feedBack's `window.feedBack`
+    bus being an **EventTarget** — `on()` delivers a `CustomEvent`, payload on
+    `.detail`, vs slopsmith's direct-payload bus):
+    1. `coaching.js` `on('coaching:summary', …)` now unwraps `ev.detail` (was
+       reading `p.summary` off the event → LLM summary panel never rendered).
+    2. `practice_journal/screen.js` rewired off the **dead** `window.playSong` /
+       `showScreen` / `setSpeed` / `loadSavedLoop` wrappers (core calls its
+       LOCAL fns, never the window globals) to native `song:play/loaded/ended/
+       stop` + `screen:changed` events; metadata from `highway.getSongInfo()`,
+       speed from `audio.playbackRate`. Live loop-name tracking dropped (no
+       loop event; `loops_used` now empty — backend already defaults it).
+  - Note: `notedetect:hit/miss/session` (with `.detail`), `note:hit`/`note:miss`
+    bus events, and `window.slopsmithSkillDrills` (published by coaching, the
+    games' rep-engine) all already line up in feedBack — no changes needed.
+  - **Runtime scaffold:** the 5 worktree dirs are bind-mounted into the running
+    `feedback` container via `docker-compose.override.yml` for pre-merge
+    verification. **Remove those 5 mounts once the branch merges into
+    `integration`** (the real `plugins/` dir will carry them; leaving the mounts
+    double-mounts the same paths).
+  - **Frontend-only, still needs a human eyeball** (browser + mic, not
+    headless-verifiable): coaching panel appearing after a real play, the 3
+    games scoring live pitch, the Practice dashboard rendering, and the
+    failure→skill→game deep links launching.
 
 ---
 
