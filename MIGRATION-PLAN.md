@@ -105,8 +105,12 @@ unzip -j /mnt/nasty/slopsmith/cdlc/sloppak/<pack>.sloppak arrangements/bass.json
 - ✅ **Track N2 (drill conductor) DONE** — `bass-port` @ 19d44c3: adaptive
   speed-ladder conductor + `startDrillHere` + "🎯 Drill here" button on top of
   feedBack's existing drill foundation. 285/285 tests; harness unchanged. See N2.
-- 🔄 **Track N3 (small fixes)** — in progress (fork). clean/loose grade,
-  note-presence/silent miss signal, backward-seek re-score, input-dropout watchdog.
+- ✅ **Track N3 (small fixes) DONE** — `bass-port`, 4 commits (f918c7e clean/loose
+  grade, 681a47f note-presence/silent, 0aa5c82 backward-seek re-score, 9363aa3
+  input-dropout watchdog). 298/298 tests; harness 101/286. See N3.
+- **All of N1+N2+N3 land on `bass-port`** (6 commits off native base a5354d0).
+  Remaining: browser spot-checks (loop/speed, live reopen, dropout recovery) +
+  merge `bass-port` when the user is ready. Track C (coaching) is separate/parallel.
 
 ---
 
@@ -233,15 +237,36 @@ verified (guarded → falls back to even-spacing clicks); loop/speed/graduation 
 fully exercisable headless — spot-check `setLoop`/`setSpeed` actually loop/slow in
 the app.
 
-### Track N3 — note_detect small fixes  (serial — same file)
-Port each from `slopsmith-plugin-notedetect`, harness/behavior-gate each:
-- input-dropout detect+recover (detection silently dies without it)
-- rescue silent-region early-out (`_rescueWindows`, ~84% FFT cut on poor plays)
-- clean/loose hit grade (fixes lenient scoring — a 95 ms-late note is a "loose"
-  hit, not clean — directly relevant to the false-pass complaint)
-- silent / note-presence miss signal ("you stopped here" — player-stopped vs
-  detector blind-spot; `_wasSilentAtNote`, `judgment.silent`)
-- backward-seek re-score (browser path) — drill-loop scoring correctness
+### Track N3 — note_detect small fixes  ✅ DONE (`bass-port`, 4 commits)
+298/298 tests (+13), bass harness 101/286 throughout (no scoring regression).
+- ✅ **clean/loose hit grade** `f918c7e` — the false-pass fix. `_ndGradeClean`
+  (pure) wired into `_ndMakeJudgment`; clean thresholds passed from
+  `makeMatchedJudgment` (NOT `makeMissJudgment` — a fork caught+fixed that
+  mislanding); `--clean-timing-threshold`/`--clean-pitch-threshold` harness flags;
+  `clean_hits`/`loose_hits`/`clean_rate` summary. Defaults to the hit thresholds →
+  additive, no behavior change unless clean thresholds set. Verified 47c/54l vs
+  reference 45c/54l (+2 = feedBack's +2 total hits).
+- ✅ **note-presence + silent miss attribution** `681a47f` — "you stopped" vs
+  detector blind-spot. `_missAnalysisAtNote`/`_wasSilentAtNote`/`_ndDetectMuteFail`/
+  `_ND_PRESENCE_MIN_COMB`; `mf`/`np`/`nc`/`sil` diagnostics. **Non-mechanical:**
+  feedBack only pushed `_ndLevelSamples` on the desktop-bridge path, so the silence
+  gate was DEAD in the browser/harness — ported the reference's browser-path rms
+  level push into `processFrame` (faithful copy, `!usingDesktopBridge`-guarded,
+  reads only `buffer` → separate array; does not touch `_rescueBuf` or scoring).
+  After: silent=183 vs reference 185.
+- ✅ **backward-seek re-score** `0aa5c82` — drill-loop correctness (complements N2).
+  `_ndKeysToReopenOnSeek` (pure, +6 tests) + `checkMisses` reopen wiring +
+  `_ndLastMissScanT` (reset in resetScoring). Harness unaffected (linear replay
+  never seeks back).
+- ✅ **input-dropout watchdog** `9363aa3` — browser-only, code-review-gated.
+  Heartbeat stamp in `onaudioprocess`; `_bindScoringWatchdog`/`_scoringWatchdogTick`
+  (1s, `.unref()`); `_bindStreamHealth` (track ended/mute); banner + telemetry;
+  lifecycle bind→startAudio→stopAudio→destroy per reference.
+- ✅ rescue silent-region early-out — was already in from N1's `_tryBassRescue`.
+
+**Open risks (browser-only, untestable headless):** item 3's live reopen on a real
+drill wrap / seek-back, and item 4's auto-recovery (`restartAudio`/`enable`,
+throttled once/4s) — both should be spot-checked on a real rig.
 
 ### Track C — Coaching / skill-drill suite  ★ PARALLEL — independent ★
 **Goal:** the user's whole practice loop (feedBack has NONE of these).
