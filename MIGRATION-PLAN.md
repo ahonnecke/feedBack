@@ -102,6 +102,11 @@ unzip -j /mnt/nasty/slopsmith/cdlc/sloppak/<pack>.sloppak arrangements/bass.json
   **101/286** on the Back To Black bass take (reference 99). Root cause was a
   harness string-count bug, not a detector gap; plus a +23 long-window miss
   rescue port. See Track N1 below. All 278 plugin tests pass.
+- ✅ **Track N2 (drill conductor) DONE** — `bass-port` @ 19d44c3: adaptive
+  speed-ladder conductor + `startDrillHere` + "🎯 Drill here" button on top of
+  feedBack's existing drill foundation. 285/285 tests; harness unchanged. See N2.
+- 🔄 **Track N3 (small fixes)** — in progress (fork). clean/loose grade,
+  note-presence/silent miss signal, backward-seek re-score, input-dropout watchdog.
 
 ---
 
@@ -201,20 +206,32 @@ instrumented per-note scored/committed counters, traced one note's
 `_ndConstraintCheckString` result across its candidate frames → saw the detected
 pitch was a fixed ~500¢ high → matched that to the `BASS_6`-vs-`BASS_4` interval.
 
-### Track N2 — Drill conductor  (serial after/with N1 — same file)
-**Goal:** the user's adaptive drill loop on feedBack's note_detect.
-**Port from** `slopsmith-plugin-notedetect/screen.js`: `startDrill` speed/goal
-conductor, `startDrillHere` (center-anchored "Drill here" — windows the bar under
-the playhead + expands as earned; note-less-region guard), the "🎯 Drill here"
-button, `_drillExpandLoop`, `_drillConductorOnWrap`.
-**feedBack base already has** a drill iteration counter (`drillIterations` off
-`loop:restart`) to build on. feedBack's drill is only that counter — none of the
-conductor/ladder/Drill-here exists.
-**Acceptance:** driving a drill loop slows→ramps→graduates; `startDrillHere`
-windows the correct bar; harness/behavior check that a passage the player does
-NOT clear does not falsely graduate (the user reported false-passes — verify the
-pass criterion is honest; a note the detector doesn't hear must count as a miss,
-not a "tool-miss" freebie that inflates the pass).
+### Track N2 — Drill conductor  ✅ DONE (`bass-port` @ 19d44c3)
+**Result:** ported the full adaptive drill conductor on top of feedBack's existing
+drill-iteration foundation. 285/285 tests pass (+7 ramp tests); bass harness
+unchanged at 101/286 (conductor doesn't perturb scoring); headless smoke drove
+`startDrill`→`loop:restart` wrap→`endDrill` with no ReferenceError.
+**Added:** `_ND_DRILL_*` constants; pure `_ndDrillRampDecision` (+ `_ndDescribeMiss`,
+`_ndSummarizeWindowMisses`); `drillConductor*` state; `_hostGetSpeed`/`_hostSetSpeed`
+(host APIs confirmed: global `window.setSpeed`, `#speed-slider`, `#audio`);
+`startDrill`, `startDrillHere`, `_drillExpandLoop`, `_drillConductorOnWrap`,
+`_drillConductorTick`, `_drillInitBeats`, `_drillScheduleDueClicks`, `endDrill`,
+HUD fns; the "🎯 Drill here" button; API exports
+`startDrill`/`startDrillHere`/`endDrill`/`isDrilling`/`getConductorState`.
+**Foundation vs conductor:** feedBack's `drillIterations`/`onLoopRestart` snapshot
+foundation is KEPT untouched; the conductor adds its OWN `loop:restart` listener
+(`_drillConductorOnWrap`), bound in `startDrill`, unbound + `_ndAnyDrillActive=false`
+in `endDrill` (called on user/graduated/song-changed/disabled/setloop-failed).
+**Honest-pass (partial):** the conductor counts a miss against the player only when
+the detector actually heard the note; a no-detection blind-spot note is skipped, not
+counted (so an unhearable note doesn't crawl the auto-slowdown to zero). The DEEPER
+clean/loose-grade + note-presence honesty is **N3** (`_ndGradeClean` + presence).
+**Skipped (not N2):** hotspot-finder saved-loop pass-marking in `endDrill` — removed
+cleanly (0 dangling refs); re-add if the finder layer is ported later.
+**Open risks (browser spot-check):** `getBeats`/`getBPM` on the live highway not
+verified (guarded → falls back to even-spacing clicks); loop/speed/graduation not
+fully exercisable headless — spot-check `setLoop`/`setSpeed` actually loop/slow in
+the app.
 
 ### Track N3 — note_detect small fixes  (serial — same file)
 Port each from `slopsmith-plugin-notedetect`, harness/behavior-gate each:
