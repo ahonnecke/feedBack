@@ -111,6 +111,59 @@ unzip -j /mnt/nasty/slopsmith/cdlc/sloppak/<pack>.sloppak arrangements/bass.json
 - **All of N1+N2+N3 land on `bass-port`** (6 commits off native base a5354d0).
   Remaining: browser spot-checks (loop/speed, live reopen, dropout recovery) +
   merge `bass-port` when the user is ready. Track C (coaching) is separate/parallel.
+- ✅ **Track C (coaching suite) DONE + MERGED into `integration`** (branch
+  `track-c-coaching`, commits 7582a60 + dac8631, merged via `--no-ff`).
+  **Key correction to the plan:** feedBack ALREADY ships the native minigame
+  framework — the `minigames` plugin publishes `window.feedBackMinigames`
+  (== slopsmith's `gamekit`) and is built for slopsmith back-compat (drains
+  `__slopsmithMinigamesPending`, aliases `window.slopsmithMinigames = sdk`,
+  serves a `/api/plugins/minigames/registry` that reads each plugin's `minigame`
+  block). So **gamekit was NOT ported** (redundant) and **mute_trainer was
+  dropped** (superseded by `mute_master`; would drag in gamekit + the
+  `slopsmith.notes` bus). Ported the 5 native ones — near-drop-in, no shims:
+  - `coaching`, `metronome_lock`, `mute_master`, `pitch_match`, `practice_journal`.
+  - All load `status:ready`; 3 games appear in the minigames registry with
+    metadata; coaching 66/66 unit tests pass; practice_journal backend
+    records/reports/skips correctly.
+  - **Two real contract-drift fixes** (both from feedBack's `window.feedBack`
+    bus being an **EventTarget** — `on()` delivers a `CustomEvent`, payload on
+    `.detail`, vs slopsmith's direct-payload bus):
+    1. `coaching.js` `on('coaching:summary', …)` now unwraps `ev.detail` (was
+       reading `p.summary` off the event → LLM summary panel never rendered).
+    2. `practice_journal/screen.js` rewired off the **dead** `window.playSong` /
+       `showScreen` / `setSpeed` / `loadSavedLoop` wrappers (core calls its
+       LOCAL fns, never the window globals) to native `song:play/loaded/ended/
+       stop` + `screen:changed` events; metadata from `highway.getSongInfo()`,
+       speed from `audio.playbackRate`. Live loop-name tracking dropped (no
+       loop event; `loops_used` now empty — backend already defaults it).
+  - Note: `notedetect:hit/miss/session` (with `.detail`), `note:hit`/`note:miss`
+    bus events, and `window.slopsmithSkillDrills` (published by coaching, the
+    games' rep-engine) all already line up in feedBack — no changes needed.
+  - **Runtime scaffold (removed):** during pre-merge verification the 5 worktree
+    dirs were bind-mounted into the container via `docker-compose.override.yml`.
+    Those mounts have been removed now that the plugins live in the real
+    `plugins/` dir on `integration`; only the `note_detect` mount remains.
+    (Docker had created empty root-owned mount-point dirs under `plugins/` as a
+    side effect — `rmdir`'d before the merge.)
+  - **Frontend-only, still needs a human eyeball** (browser + mic, not
+    headless-verifiable): the 3 games scoring live pitch, and the
+    failure→skill→game deep links launching. *Confirmed live:* coaching panel
+    appears after a play; Practice dashboard records + renders sessions.
+  - **Two live-verification fixes (post-first-commit):**
+    1. `practice_journal/screen.js` — the current-song **filename** lives on
+       `window.feedBack.currentSong.filename` (highway.js sets it from the WS
+       path), **NOT** on `highway.getSongInfo()` (the `song_info` WS message
+       carries no filename). The first port read it off `getSongInfo()` → null
+       → every session start bailed → dashboard showed all-zero. Now reads
+       `currentSong` first (getSongInfo / HUD DOM as fallbacks).
+    2. **v3 nav placement:** v3 gives a dedicated sidebar tab only to a curated
+       PROMOTED set (virtuoso/rig_builder/editor/audio_engine in
+       `static/v3/shell.js`); every other plugin is reached via the single
+       **Plugins** pedalboard page, grouped by `category`. So `coaching` +
+       `practice_journal` (category `practice`) land on the **Practice** board
+       and the 3 games (category `game`) on the **Game** board — there is no
+       standalone "Practice" tab by design. User chose to leave it on the
+       Plugins page (no core `shell.js` promotion).
 
 ---
 
