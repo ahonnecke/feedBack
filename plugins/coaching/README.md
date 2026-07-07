@@ -7,7 +7,7 @@ browser — to produce a prioritized, encouraging practice plan.
 
 The plugin never forks note_detect: it listens for the `notedetect:hit` /
 `notedetect:miss` / `notedetect:session` window events and emits its own events
-on the slopsmith bus. It also never sends your API key to the slopsmith server.
+on the feedBack bus. It also never sends your API key to the feedBack server.
 
 ## Pipeline
 
@@ -52,7 +52,7 @@ See the schema + builder in [`coaching.js`](coaching.js); it's covered by
   instead of scolding the player.
 - The key is read from `localStorage` and sent straight to Anthropic with the
   `anthropic-dangerous-direct-browser-access` header. **It never touches the
-  slopsmith server.**
+  feedBack server.**
 
 Pure pieces (`summarizeForCoach`, `buildCoachRequest`, `parseCoachSummary`,
 `renderSummaryHtml`, `makeSettings`) and the fetch seam (`requestCoaching`, with

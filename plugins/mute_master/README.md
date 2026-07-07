@@ -1,6 +1,6 @@
 # Mute Master
 
-The first **skill-drill game** for Slopsmith — see
+The first **skill-drill game** for feedBack — see
 [`docs/TEACHING_NARRATIVE.md`](../../docs/TEACHING_NARRATIVE.md).
 
 It trains **muting**: when the chart wants a fretted note, the open string must

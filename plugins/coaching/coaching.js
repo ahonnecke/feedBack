@@ -524,7 +524,7 @@ function buildPlayFeedback(judgments, sessionMeta) {
 // Turn a PlayFeedback into session.summary: a prioritized, specific,
 // encouraging practice plan. The call is CLIENT-SIDE — the user's own
 // Anthropic key, read from localStorage, posted straight from the browser
-// to the Messages API. The key never touches the slopsmith server.
+// to the Messages API. The key never touches the feedBack server.
 //
 // Split into pure pieces (distill → build request → parse response) so the
 // prompt assembly and the robust parsing are node-testable without a network
@@ -993,7 +993,7 @@ function _midiName(m) {
 // legacy panel still works unchanged.
 // ── Post-play timing report (rush/drag) ────────────────────────────────
 // "Record and zoom the waveform to see how close to the beat" is a top bass-
-// drill technique; slopsmith already measures per-note timing error, so we can
+// drill technique; feedBack already measures per-note timing error, so we can
 // hand it back automatically. Buckets every heard note's signed timing error
 // (+late / -early ms) into a small histogram + a median-based verdict. Returns
 // null when too few notes carry a timing measurement to be meaningful.
