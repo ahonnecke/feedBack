@@ -18,6 +18,12 @@ let _pjArtist = null;
 let _pjArrangement = null;
 
 function _pjSongMeta() {
+    // The canonical current-song identity lives on window.feedBack.currentSong
+    // (highway.js sets it from the WS path — { filename, title, artist,
+    // duration, arrangement, ... }). getSongInfo() does NOT carry `filename`
+    // (the song_info WS message has no filename field), so currentSong is the
+    // reliable source; getSongInfo() + the HUD DOM are fallbacks.
+    const cur = (window.feedBack && window.feedBack.currentSong) || null;
     let info = {};
     try {
         info = (window.highway && typeof window.highway.getSongInfo === 'function'
@@ -25,10 +31,10 @@ function _pjSongMeta() {
     } catch (_) {}
     const dom = (id) => document.getElementById(id)?.textContent || '';
     return {
-        filename: info.filename || null,
-        title: info.title || dom('hud-title'),
-        artist: info.artist || dom('hud-artist'),
-        arrangement: info.arrangement || dom('hud-arrangement'),
+        filename: (cur && cur.filename) || info.filename || null,
+        title: (cur && cur.title) || info.title || dom('hud-title'),
+        artist: (cur && cur.artist) || info.artist || dom('hud-artist'),
+        arrangement: (cur && cur.arrangement) || info.arrangement || dom('hud-arrangement'),
     };
 }
 

@@ -131,9 +131,24 @@ unzip -j /mnt/nasty/slopsmith/cdlc/sloppak/<pack>.sloppak arrangements/bass.json
     `integration`** (the real `plugins/` dir will carry them; leaving the mounts
     double-mounts the same paths).
   - **Frontend-only, still needs a human eyeball** (browser + mic, not
-    headless-verifiable): coaching panel appearing after a real play, the 3
-    games scoring live pitch, the Practice dashboard rendering, and the
-    failure→skill→game deep links launching.
+    headless-verifiable): the 3 games scoring live pitch, and the
+    failure→skill→game deep links launching. *Confirmed live:* coaching panel
+    appears after a play; Practice dashboard records + renders sessions.
+  - **Two live-verification fixes (post-first-commit):**
+    1. `practice_journal/screen.js` — the current-song **filename** lives on
+       `window.feedBack.currentSong.filename` (highway.js sets it from the WS
+       path), **NOT** on `highway.getSongInfo()` (the `song_info` WS message
+       carries no filename). The first port read it off `getSongInfo()` → null
+       → every session start bailed → dashboard showed all-zero. Now reads
+       `currentSong` first (getSongInfo / HUD DOM as fallbacks).
+    2. **v3 nav placement:** v3 gives a dedicated sidebar tab only to a curated
+       PROMOTED set (virtuoso/rig_builder/editor/audio_engine in
+       `static/v3/shell.js`); every other plugin is reached via the single
+       **Plugins** pedalboard page, grouped by `category`. So `coaching` +
+       `practice_journal` (category `practice`) land on the **Practice** board
+       and the 3 games (category `game`) on the **Game** board — there is no
+       standalone "Practice" tab by design. User chose to leave it on the
+       Plugins page (no core `shell.js` promotion).
 
 ---
 
