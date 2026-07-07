@@ -98,6 +98,10 @@ unzip -j /mnt/nasty/slopsmith/cdlc/sloppak/<pack>.sloppak arrangements/bass.json
 - ✅ Varispeed slow-down + render-clock ports into feedBack core (`integration`).
 - ✅ note_detect **native base** mounted (feedBack 1.28.0); `bass-port` branch created.
 - ✅ Harness confirmed working in feedBack (§4).
+- ✅ **Track N1 (bass) DONE** — `feedBack-plugin-notedetect` `bass-port` @ b6af81f:
+  **101/286** on the Back To Black bass take (reference 99). Root cause was a
+  harness string-count bug, not a detector gap; plus a +23 long-window miss
+  rescue port. See Track N1 below. All 278 plugin tests pass.
 
 ---
 
@@ -155,46 +159,47 @@ swept for alignment:
 
 ## 5. Work tracks
 
-### Track N1 — Bass detection  ★ PRIORITY ★
-**Goal:** feedBack's note_detect matches or beats the user's low-bass recall.
-**Acceptance:** harness (§4) on the Back To Black bass take ≥ **99/286**, and no
-regression on a guitar take (run a guitar take + `lead.json` before/after).
-**Base/branch:** `feedBack-plugin-notedetect`, branch `bass-port`.
-**Reference:** `slopsmith-plugin-notedetect/screen.js` (the 99 detector).
+### Track N1 — Bass detection  ✅ DONE (feedBack-plugin-notedetect `bass-port` @ b6af81f)
+**Result:** feedBack **101/286** on the Back To Black bass take (reference: 99).
+Acceptance (≥99, no guitar regression) MET and exceeded. All 278 plugin tests pass.
 
-**Findings so far (don't repeat these dead ends):**
-- Back To Black bass is **entirely low-bass** (all 289 notes ≤140 Hz, in the
-  blind spot). Every feedBack miss is `dx:None` (nothing detected) — i.e. notes
-  die at the **fundamental-band energy gate** (`_ndConstraintCheckString`:
-  `if (bandEnergy < energyThreshold) return {hit:false}`), because a bass DI's
-  fundamental is weaker than its 2nd harmonic.
-- The user's isolated `_ND_HARMONIC_FALLBACK_*` + `_ndHarmonicCombCount` rescue
-  (in `_ndConstraintCheckString`, after the energy gate) — **porting it alone did
-  NOTHING** (0 change): the misses never reach the rescue (killed at the gate).
-- `_ndStringBandHz`, `_ND_VERIFY_*_BASS` constants (2.0 / 0.08 / 0.3 / 60),
-  `energyThreshold = 0.03` are **IDENTICAL** between the two detectors.
-- Per-note diff at offset 0 showed near-**disjoint** hit sets (both-hit=1,
-  user-only=98, feedBack-only=42) — **either an alignment artifact OR the two
-  methods genuinely catch different notes** (user YIN+rescue vs feedBack's
-  harmonic-comb NoteVerifier). **First real step: re-run both at their true peak
-  offsets and match per note by (string `s`, fret `f`, nearest time `t`)** to
-  learn whether the win is *combine* or *replace*. feedBack catching 42 the user
-  misses means blindly replacing could regress.
+**⚠️ The original premise was FALSE.** "feedBack is 2× worse on bass (55 vs 99)"
+was a **benchmark misconfiguration, not a detector deficiency.** Two independent
+things, both now fixed in commit b6af81f:
 
-**Where the bass logic lives (both files):**
-- `_ndConstraintCheckString(...)` — per-string energy+pitch check (browser path
-  via `_ndScoreChord`). The energy gate is here.
-- `_ndFftMagnitude`, `_ndBandEnergy`, `_ndStringBandHz` — spectrum + bands.
-- feedBack ALSO has a "harmonic-comb NoteVerifier" (see the ~line-245 comment) —
-  desktop-engine path, uses `harmonicSnr/fundamentalRatio/presenceRatio` from
-  `_ndVerifyParamsFor`. Confirm which path the harness/browser bass scoring
-  actually takes (line ~103: "browser path calls `_ndScoreChord`").
-- Likely levers to investigate (harness-gated, one at a time): FFT frame size /
-  window; the energy gate for low-bass (run the harmonic comb *before/instead of*
-  the gate when `expectedHz` is low); YIN buffer sizing for low bass
-  (`_ND_MIN_YIN_SAMPLES` / the bass override); `matchNotes` tolerance.
-**Method:** change ONE lever → run harness → keep if hits↑ & guitar unaffected →
-commit with the delta in the message. Iterate to ≥99.
+1. **The harness string-count bug (the whole 55-vs-99 gap).** The harness
+   defaulted `--string-count 6`. Arrangement XML pads bass tunings to six
+   entries, and feedBack (unlike the older slopsmith detector) added
+   `_ND_TUNING_BASS_6 = [23,28,33,38,43,48]` (B-E-A-D-G-C). So a **4-string**
+   bass chart got scored against a **6-string low-B** tuning →
+   `_ndStandardMidiFor('bass',6)` shifts every string down a fourth (string 1
+   A1→E1, ~500¢ off) → the band peak is a fourth off → pitch-fail → miss. The
+   slopsmith reference "won" only by accident: it has no `BASS_6`, so `sc=6`
+   falls through to `BASS_4`. **The feedBack *app* was always correct** —
+   `_syncChartStateFromHw` derives bass-padded-to-6 → 4; only the harness's
+   CLI default bypassed it. Fix: harness now derives the count from the chart
+   the same way (`--string-count` still overrides). At the correct sc=4,
+   feedBack-live = **78** (vs the bogus 55).
+2. **The long-window miss rescue (+23, 78→101).** Ported `_tryBassRescue` +
+   `_ndHarmonicCombCount`/`_ndHarmonicCoherenceLow` + `_ND_HARMONIC_FALLBACK_*`
+   from slopsmith 1.39.1. Before conceding a bass single-note miss, re-check its
+   pitch on a **16384-pt** window centered on the note's expected chart time
+   (the live 4096-pt frame can't resolve ~55 Hz). Bass-gated, purely additive →
+   guitar byte-identical (no regression possible; the earlier "porting the
+   `_ndConstraintCheckString` fallback alone did nothing" was right — the win is
+   the 16384-pt re-scan, not the in-frame fallback).
+
+**Dead ends now explained (don't re-walk):** the "near-disjoint hit sets" and
+"feedBack peaks at +1000ms" were both the sc=6 tuning shift — every note matched
+to the wrong string's band. Once sc=4 is correct, feedBack peaks at off=0 like
+the reference. All scoring primitives (`_ndFftMagnitude`, `_ndConstraintCheckString`,
+`_ndScoreChord`, `_ndYinDetect`, `_ndStringBandHz`, `_ndBandEnergy`) are
+byte-identical between the two detectors — verified by function-level diff.
+
+**Method that cracked it:** built two hybrids (user-harness + each screen.js),
+instrumented per-note scored/committed counters, traced one note's
+`_ndConstraintCheckString` result across its candidate frames → saw the detected
+pitch was a fixed ~500¢ high → matched that to the `BASS_6`-vs-`BASS_4` interval.
 
 ### Track N2 — Drill conductor  (serial after/with N1 — same file)
 **Goal:** the user's adaptive drill loop on feedBack's note_detect.
