@@ -5764,6 +5764,12 @@ audio.addEventListener('play', () => {
     // migration step — playback genuinely continues, so don't emit song:play or
     // flip feedBack.isPlaying (the watcher keeps the canonical state itself).
     if (window._juceRerouteInProgress) return;
+    // The <audio> element is the source of truth for playback: slave both the
+    // module isPlaying flag and the button icon to its real play/pause events so
+    // no imperative path (autostart/resume race, aborted togglePlay await, media
+    // keys, count-in bail-out) can leave the button showing "Play" mid-playback.
+    isPlaying = true;
+    setPlayButtonState(true);
     window.feedBack.isPlaying = true;
     const payload = _songEventPayload();
     window.feedBack.emit('song:play', payload);
@@ -5774,6 +5780,8 @@ audio.addEventListener('pause', () => {
     // Same as above: suppress the song:pause emitted by a reroute's deliberate
     // audio.pause() — the migration is transparent to plugin play-state.
     if (window._juceRerouteInProgress) return;
+    isPlaying = false;
+    setPlayButtonState(false);
     window.feedBack.isPlaying = false;
     window.feedBack.emit('song:pause', _songEventPayload());
 });
@@ -6399,8 +6407,27 @@ window.feedBack.on('song:ended', () => {
 // Abort controller for cancelling pending requests when entering player
 let artAbortController = null;
 
+// Remembers the arrangement index the user last EXPLICITLY selected for a given
+// song (via the #arr-select dropdown → changeArrangement). The live selection
+// otherwise exists only in the open WebSocket's ?arrangement= param — nothing
+// persists it — so the many index-less playSong() re-entry points (resume,
+// bridge, queue advance, library re-click, section-practice drills) reopen the
+// WS without a param and the backend re-defaults to guitar/Lead (index 0),
+// silently clobbering a manual bass (etc.) pick. Keyed by decoded filename so it
+// only restores when the SAME song is reloaded.
+let _lastArrangementByFile = null; // { filename, index } | null
+function _decodeFilename(f) {
+    try { return decodeURIComponent(f); } catch (_) { return f; }
+}
+
 async function playSong(filename, arrangement, options) {
     console.log('playSong called:', filename);
+    // No explicit arrangement, but the user previously picked one for THIS song?
+    // Honor it instead of letting the backend re-default to guitar.
+    if (arrangement === undefined && _lastArrangementByFile
+        && _lastArrangementByFile.filename === _decodeFilename(filename)) {
+        arrangement = _lastArrangementByFile.index;
+    }
     // A manual (non-queue) play abandons any active play-queue, so a stale queue
     // can't hijack the next song's end. The queue passes fromQueue to keep itself.
     if ((!options || !options.fromQueue) && window.feedBack && window.feedBack.playQueue) {
@@ -6510,6 +6537,10 @@ let _arrBusyTimeout = null;
 
 async function changeArrangement(index) {
     if (currentFilename) {
+        // Remember this explicit pick so an index-less reload of the same song
+        // (resume, bridge, queue, library re-click, drill) restores it instead
+        // of reverting to the backend default arrangement.
+        _lastArrangementByFile = { filename: _decodeFilename(currentFilename), index: Number(index) };
         // Tear down any pending fresh-load credits before switching: the
         // no-count-in hold timer would otherwise fire togglePlay() against the
         // incoming (still-loading) arrangement. hideSongCreditsOverlay() clears
