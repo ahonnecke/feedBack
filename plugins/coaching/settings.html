@@ -1,7 +1,7 @@
 <!-- Coaching settings — the LLM practice coach.
      The Anthropic API key is a SECRET: it is stored ONLY in this browser's
      localStorage and sent straight from your browser to the Anthropic API.
-     It never touches the slopsmith server (no /api/settings round-trip here).
+     It never touches the feedBack server (no /api/settings round-trip here).
      The inline script below is re-executed by core when this panel mounts
      (see static/app.js: settings <script> tags are recreated to run), so it
      hydrates the fields from localStorage and persists changes on input. The
@@ -11,7 +11,7 @@
     <p class="text-xs text-gray-500 leading-relaxed">
         After each play, the coaching plugin can send the play feedback to the Anthropic API using
         <strong>your own</strong> API key and get back a prioritized practice plan (shown in a panel over the player).
-        Your key is stored only in this browser and is sent directly to Anthropic — it never reaches the slopsmith server.
+        Your key is stored only in this browser and is sent directly to Anthropic — it never reaches the feedBack server.
     </p>
 
     <label class="flex items-start gap-3 cursor-pointer select-none">
